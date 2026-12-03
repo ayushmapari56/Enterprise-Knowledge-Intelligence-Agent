@@ -37,6 +37,14 @@ def split_text_with_overlap(text: str, chunk_size: int = 750, chunk_overlap: int
     return chunks
 
 
+def format_contextual_chunk(filename: str, department: str, section_heading: str, raw_text: str) -> str:
+    """Prepend document and section context so isolated chunks never lose entity provenance."""
+    return (
+        f"[Document: {filename} | Department: {department} | Section: {section_heading}]\n"
+        f"{raw_text}"
+    )
+
+
 def chunk_sections(
     sections: list[dict], chunk_size: int = 750, chunk_overlap: int = 150
 ) -> list[dict]:
@@ -61,13 +69,21 @@ def chunk_sections(
 
 
 def index_document_chunks(doc_id: int, department: str, chunks: list[dict]) -> int:
-    """Store document chunks and metadata in ChromaDB with deterministic IDs."""
+    """Store contextualized chunks in ChromaDB while preserving raw text for verbatim citations."""
     if not chunks:
         return 0
 
     collection = get_chroma_collection()
     ids = [f"doc_{doc_id}_chunk_{idx}" for idx in range(len(chunks))]
-    documents = [chunk["text"] for chunk in chunks]
+    contextual_documents = [
+        format_contextual_chunk(
+            filename=chunk["filename"],
+            department=department,
+            section_heading=chunk["section_heading"],
+            raw_text=chunk["text"],
+        )
+        for chunk in chunks
+    ]
     metadatas = [
         {
             "doc_id": doc_id,
@@ -76,11 +92,12 @@ def index_document_chunks(doc_id: int, department: str, chunks: list[dict]) -> i
             "page_number": chunk["page_number"],
             "section_heading": chunk["section_heading"],
             "chunk_index": idx,
+            "raw_text": chunk["text"],
         }
         for idx, chunk in enumerate(chunks)
     ]
 
-    collection.upsert(ids=ids, documents=documents, metadatas=metadatas)
+    collection.upsert(ids=ids, documents=contextual_documents, metadatas=metadatas)
     return len(chunks)
 
 
@@ -91,12 +108,12 @@ def delete_document_chunks(doc_id: int) -> None:
 
 
 def get_all_indexed_chunks() -> list[dict]:
-    """Fetch all stored chunks and metadata from ChromaDB (used by BM25 hybrid retrieval)."""
+    """Fetch all stored chunks and metadata from ChromaDB for hybrid retrieval."""
     collection = get_chroma_collection()
     records = collection.get(include=["documents", "metadatas"])
     items: list[dict] = []
 
-    for chunk_id, text, meta in zip(
+    for chunk_id, contextual_text, meta in zip(
         records.get("ids", []),
         records.get("documents", []),
         records.get("metadatas", []),
@@ -104,7 +121,8 @@ def get_all_indexed_chunks() -> list[dict]:
         items.append(
             {
                 "chunk_id": chunk_id,
-                "text": text,
+                "text": contextual_text,
+                "raw_text": meta.get("raw_text") or contextual_text,
                 "doc_id": meta.get("doc_id"),
                 "filename": meta.get("filename"),
                 "department": meta.get("department", "General"),
