@@ -7,7 +7,8 @@ from app.auth.models import User
 from app.auth.router import router as auth_router
 from app.auth.security import hash_password
 from app.database import Base, SessionLocal, engine
-import app.models  # noqa: F401 - ensures all SQLite tables are registered
+from app.ingestion.router import router as ingestion_router
+import app.models  # noqa: F401
 
 
 def seed_default_users():
@@ -42,7 +43,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Enterprise Knowledge Intelligence Agent API",
     description="RAG-powered SOP and technical documentation assistant with verifiable citations.",
-    version="0.2.0",
+    version="0.4.0",
     lifespan=lifespan,
 )
 
@@ -55,6 +56,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(ingestion_router)
 
 
 @app.get("/health", tags=["System"])
