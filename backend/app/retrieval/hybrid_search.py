@@ -3,12 +3,20 @@ from rank_bm25 import BM25Okapi
 from app.ingestion.vector_store import get_all_indexed_chunks, get_chroma_collection
 
 RRF_K = 60
-RELEVANCE_THRESHOLD = 0.32
+RELEVANCE_THRESHOLD = 0.38
+
+STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "does",
+    "for", "from", "how", "if", "in", "into", "is", "it", "its", "of", "on",
+    "or", "should", "that", "the", "their", "there", "these", "this", "to",
+    "was", "were", "what", "when", "where", "which", "who", "why", "will", "with",
+}
 
 
 def tokenize_technical_text(text: str) -> list[str]:
-    """Tokenize text while preserving error codes, flags, and hyphenated IDs (e.g., SEV-1, HTTP 5xx)."""
-    return re.findall(r"[a-z0-9][a-z0-9_-]*", text.lower())
+    """Tokenize domain terms and error codes (e.g., SEV-1, HTTP 5xx) while filtering stopwords."""
+    tokens = re.findall(r"[a-z0-9][a-z0-9_-]*", text.lower())
+    return [t for t in tokens if t not in STOPWORDS and len(t) > 1]
 
 
 def _dense_vector_search(query: str, n_results: int) -> dict[str, dict]:
@@ -25,7 +33,6 @@ def _dense_vector_search(query: str, n_results: int) -> dict[str, dict]:
 
     dense_hits: dict[str, dict] = {}
     for rank, (chunk_id, dist) in enumerate(zip(ids, distances), start=1):
-        # ChromaDB cosine distance = 1 - cosine_similarity
         similarity = max(0.0, min(1.0, 1.0 - float(dist)))
         dense_hits[chunk_id] = {
             "rank": rank,
@@ -35,7 +42,7 @@ def _dense_vector_search(query: str, n_results: int) -> dict[str, dict]:
 
 
 def _bm25_keyword_search(query: str, chunks: list[dict]) -> dict[str, dict]:
-    """Run Okapi BM25 lexical scoring over all indexed chunks."""
+    """Run Okapi BM25 scoring with absolute saturation so weak matches never normalize to 1.0."""
     tokenized_corpus = [tokenize_technical_text(c["text"]) for c in chunks]
     query_tokens = tokenize_technical_text(query)
 
@@ -44,23 +51,23 @@ def _bm25_keyword_search(query: str, chunks: list[dict]) -> dict[str, dict]:
 
     bm25 = BM25Okapi(tokenized_corpus)
     raw_scores = bm25.get_scores(query_tokens)
-    max_score = float(max(raw_scores)) if len(raw_scores) > 0 else 0.0
 
     scored_items = []
     for chunk, raw_score in zip(chunks, raw_scores):
-        norm_score = (float(raw_score) / max_score) if max_score > 0 else 0.0
-        scored_items.append((chunk["chunk_id"], float(raw_score), norm_score))
+        raw_val = float(raw_score)
+        # Asymptotic saturation: raw=2.5 -> 0.50, raw=5.0 -> 0.67, raw=10.0 -> 0.80
+        calibrated_score = (raw_val / (raw_val + 2.5)) if raw_val > 0 else 0.0
+        scored_items.append((chunk["chunk_id"], raw_val, calibrated_score))
 
-    # Sort descending by raw BM25 score to assign lexical ranks
     scored_items.sort(key=lambda item: item[1], reverse=True)
 
     bm25_hits: dict[str, dict] = {}
-    for rank, (chunk_id, raw_score, norm_score) in enumerate(scored_items, start=1):
-        if raw_score > 0:
+    for rank, (chunk_id, raw_val, calibrated_score) in enumerate(scored_items, start=1):
+        if raw_val > 0.25:
             bm25_hits[chunk_id] = {
                 "rank": rank,
-                "bm25_raw": raw_score,
-                "bm25_score": norm_score,
+                "bm25_raw": round(raw_val, 4),
+                "bm25_score": round(calibrated_score, 4),
             }
     return bm25_hits
 
@@ -88,8 +95,8 @@ def hybrid_search(
     min_relevance: float = RELEVANCE_THRESHOLD,
 ) -> dict:
     """
-    Execute hybrid retrieval (Dense Vector + BM25 + RRF + Second-Stage Reranking)
-    and return ranked chunks alongside RAG evaluation retrieval metrics.
+    Execute calibrated hybrid retrieval (Dense Vector + BM25 + RRF + Consensus Reranker)
+    with deduplication and Context Precision@K scoring.
     """
     all_chunks = get_all_indexed_chunks()
     if not all_chunks or not query.strip():
@@ -101,7 +108,7 @@ def hybrid_search(
             "total_indexed_chunks": len(all_chunks),
         }
 
-    n_candidates = min(max(top_k * 2, 6), len(all_chunks))
+    n_candidates = min(max(top_k * 3, 8), len(all_chunks))
     dense_hits = _dense_vector_search(query, n_results=n_candidates)
     bm25_hits = _bm25_keyword_search(query, chunks=all_chunks)
 
@@ -126,11 +133,14 @@ def hybrid_search(
             rrf_raw += 1.0 / (RRF_K + b_info["rank"])
         rrf_norm = min(1.0, rrf_raw / max_possible_rrf)
 
-        # Second-stage calibrated relevance score combining semantic, lexical, and RRF signals
-        if bm25_score == 0.0 and vec_score < 0.28:
-            relevance_score = round(vec_score * 0.7, 4)
+        # Consensus gate: reject chunks that lack both semantic similarity and strong keyword overlap
+        if vec_score < 0.25 and bm25_score < 0.35:
+            relevance_score = round(max(vec_score, bm25_score) * 0.4, 4)
         else:
             blended = (0.45 * vec_score) + (0.35 * bm25_score) + (0.20 * rrf_norm)
+            # Preserve strong semantic paraphrases even when exact wording differs
+            if vec_score >= 0.45:
+                blended = max(blended, vec_score * 0.85)
             relevance_score = round(min(1.0, blended), 4)
 
         reranked_pool.append(
@@ -144,10 +154,21 @@ def hybrid_search(
         )
 
     reranked_pool.sort(key=lambda item: item["relevance_score"], reverse=True)
-    top_candidates = reranked_pool[:top_k]
 
-    context_precision = compute_context_precision(top_candidates, threshold=min_relevance)
-    filtered_chunks = [c for c in top_candidates if c["relevance_score"] >= min_relevance]
+    # Deduplicate identical chunk text (prevents re-uploaded docs from crowding top_k)
+    unique_candidates: list[dict] = []
+    seen_texts: set[str] = set()
+    for item in reranked_pool:
+        normalized_body = item["raw_text"].strip()
+        if normalized_body in seen_texts:
+            continue
+        seen_texts.add(normalized_body)
+        unique_candidates.append(item)
+        if len(unique_candidates) >= top_k:
+            break
+
+    context_precision = compute_context_precision(unique_candidates, threshold=min_relevance)
+    filtered_chunks = [c for c in unique_candidates if c["relevance_score"] >= min_relevance]
 
     avg_relevance = (
         round(sum(c["relevance_score"] for c in filtered_chunks) / len(filtered_chunks), 4)
