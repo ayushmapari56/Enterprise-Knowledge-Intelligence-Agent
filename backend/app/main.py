@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.agent.router import router as agent_router
 from app.auth.models import User
 from app.auth.router import router as auth_router
 from app.auth.security import hash_password
@@ -43,7 +44,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Enterprise Knowledge Intelligence Agent API",
     description="RAG-powered SOP and technical documentation assistant with verifiable citations.",
-    version="0.4.0",
+    version="0.7.0",
     lifespan=lifespan,
 )
 
@@ -57,6 +58,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(ingestion_router)
+app.include_router(agent_router)
 
 
 @app.get("/health", tags=["System"])
