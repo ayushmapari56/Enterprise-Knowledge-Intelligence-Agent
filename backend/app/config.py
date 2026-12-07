@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     CHROMA_PERSIST_DIR: str = str(ROOT_DIR / "chroma_db")
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
+    JEV_API_KEY: str = ""
 
     model_config = SettingsConfigDict(
         env_file=str(ROOT_DIR / ".env"),
