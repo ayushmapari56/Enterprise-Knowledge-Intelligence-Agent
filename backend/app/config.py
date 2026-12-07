@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = f"sqlite:///{(ROOT_DIR / 'enterprise_knowledge.db').as_posix()}"
     CHROMA_PERSIST_DIR: str = str(ROOT_DIR / "chroma_db")
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     JEV_API_KEY: str = ""
 
     model_config = SettingsConfigDict(
