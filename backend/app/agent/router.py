@@ -9,9 +9,11 @@ from sqlalchemy.orm import Session
 from app.agent.jev_gate import evaluate_evidence_gate
 from app.agent.prompts import (
     AgentSynthesisOutput,
+    CitationSelection,
     SYSTEM_GROUNDING_PROMPT,
     build_rag_user_prompt,
 )
+from app.analytics.evaluator import compute_rag_triad
 from app.auth.models import User
 from app.auth.security import get_current_user
 from app.config import settings
@@ -22,12 +24,7 @@ from app.retrieval.hybrid_search import hybrid_search
 router = APIRouter(prefix="/api/v1/query", tags=["4. Knowledge Agent"])
 
 REFUSAL_MESSAGE = "Insufficient evidence in company documents to answer this question."
-from app.agent.prompts import (
-    AgentSynthesisOutput,
-    CitationSelection,
-    SYSTEM_GROUNDING_PROMPT,
-    build_rag_user_prompt,
-)
+
 
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=3, max_length=1000)
@@ -43,6 +40,13 @@ class EvidenceCitation(BaseModel):
     relevance_score: float
 
 
+class RagTriadMetrics(BaseModel):
+    context_relevance: float
+    groundedness: float
+    answer_relevance: float
+    overall_rag_score: float
+
+
 class AskResponse(BaseModel):
     query_id: int
     question: str
@@ -51,7 +55,7 @@ class AskResponse(BaseModel):
     query_complexity: str
     jev_noul_confidence: float
     context_precision: float
-    avg_context_relevance: float
+    rag_triad: RagTriadMetrics
     latency_ms: float
     citations: list[EvidenceCitation]
 
@@ -60,7 +64,6 @@ def _synthesize_with_gemini(question: str, chunks: list[dict]) -> AgentSynthesis
     """Call Gemini with structured JSON schema enforcement for grounded synthesis."""
     api_key = settings.GEMINI_API_KEY.strip()
     if not api_key or api_key == "your-gemini-api-key-here":
-        # Safe extractive fallback if GEMINI_API_KEY is not yet configured in .env
         lines = []
         fallback_citations = []
         for idx, ch in enumerate(chunks[:2], start=1):
@@ -94,6 +97,53 @@ def _synthesize_with_gemini(question: str, chunks: list[dict]) -> AgentSynthesis
     return AgentSynthesisOutput.model_validate_json(response.text)
 
 
+def _log_and_return_refusal(
+    db: Session,
+    user_id: int,
+    question: str,
+    complexity: str,
+    noul_prob: float,
+    retrieval_result: dict,
+    start_time: float,
+) -> AskResponse:
+    triad = compute_rag_triad(
+        question=question,
+        answer=REFUSAL_MESSAGE,
+        chunks=[],
+        avg_context_relevance=retrieval_result["avg_context_relevance"],
+        refused=True,
+    )
+    latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+
+    log_entry = QueryLog(
+        user_id=user_id,
+        question=question,
+        answer=REFUSAL_MESSAGE,
+        citations_json="[]",
+        refused=True,
+        context_relevance=triad["context_relevance"],
+        groundedness=triad["groundedness"],
+        answer_relevance=triad["answer_relevance"],
+        latency_ms=latency_ms,
+    )
+    db.add(log_entry)
+    db.commit()
+    db.refresh(log_entry)
+
+    return AskResponse(
+        query_id=log_entry.id,
+        question=question,
+        answer=REFUSAL_MESSAGE,
+        refused=True,
+        query_complexity=complexity,
+        jev_noul_confidence=noul_prob,
+        context_precision=retrieval_result["context_precision"],
+        rag_triad=RagTriadMetrics(**triad),
+        latency_ms=latency_ms,
+        citations=[],
+    )
+
+
 @router.post("/ask", response_model=AskResponse)
 def ask_knowledge_agent(
     payload: AskRequest,
@@ -111,29 +161,14 @@ def ask_knowledge_agent(
     gate = evaluate_evidence_gate(question=question, retrieved_chunks=chunks)
 
     if gate["should_refuse"]:
-        latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
-        log_entry = QueryLog(
+        return _log_and_return_refusal(
+            db=db,
             user_id=current_user.id,
             question=question,
-            answer=REFUSAL_MESSAGE,
-            citations_json="[]",
-            latency_ms=latency_ms,
-        )
-        db.add(log_entry)
-        db.commit()
-        db.refresh(log_entry)
-
-        return AskResponse(
-            query_id=log_entry.id,
-            question=question,
-            answer=REFUSAL_MESSAGE,
-            refused=True,
-            query_complexity=gate["query_complexity"],
-            jev_noul_confidence=gate["noul_evidence_prob"],
-            context_precision=retrieval_result["context_precision"],
-            avg_context_relevance=retrieval_result["avg_context_relevance"],
-            latency_ms=latency_ms,
-            citations=[],
+            complexity=gate["query_complexity"],
+            noul_prob=gate["noul_evidence_prob"],
+            retrieval_result=retrieval_result,
+            start_time=start_time,
         )
 
     # 3. Grounded Synthesis via Gemini
@@ -146,29 +181,14 @@ def ask_knowledge_agent(
         )
 
     if synthesis.insufficient_evidence:
-        latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
-        log_entry = QueryLog(
+        return _log_and_return_refusal(
+            db=db,
             user_id=current_user.id,
             question=question,
-            answer=REFUSAL_MESSAGE,
-            citations_json="[]",
-            latency_ms=latency_ms,
-        )
-        db.add(log_entry)
-        db.commit()
-        db.refresh(log_entry)
-
-        return AskResponse(
-            query_id=log_entry.id,
-            question=question,
-            answer=REFUSAL_MESSAGE,
-            refused=True,
-            query_complexity="out_of_scope",
-            jev_noul_confidence=gate["noul_evidence_prob"],
-            context_precision=retrieval_result["context_precision"],
-            avg_context_relevance=retrieval_result["avg_context_relevance"],
-            latency_ms=latency_ms,
-            citations=[],
+            complexity="out_of_scope",
+            noul_prob=gate["noul_evidence_prob"],
+            retrieval_result=retrieval_result,
+            start_time=start_time,
         )
 
     # 4. Verify & Map Verbatim Citations Against Indexed Chunks
@@ -182,7 +202,6 @@ def ask_knowledge_agent(
         seen_chunk_indices.add(idx)
         src = chunks[idx]
 
-        # Ensure verbatim_snippet strictly exists inside source raw_text
         quote = item.verbatim_quote.strip()
         if not quote or quote.lower() not in src["raw_text"].lower():
             quote = src["raw_text"].strip()[:240]
@@ -198,7 +217,6 @@ def ask_knowledge_agent(
             )
         )
 
-    # Fallback if LLM omitted structured citation indices despite using chunks
     if not verified_citations and chunks:
         top_src = chunks[0]
         verified_citations.append(
@@ -212,12 +230,25 @@ def ask_knowledge_agent(
             )
         )
 
+    # 5. Compute Live RAG Triad Scores & Persist Audit Record
+    triad = compute_rag_triad(
+        question=question,
+        answer=synthesis.answer,
+        chunks=chunks,
+        avg_context_relevance=retrieval_result["avg_context_relevance"],
+        refused=False,
+    )
     latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+
     log_entry = QueryLog(
         user_id=current_user.id,
         question=question,
         answer=synthesis.answer,
         citations_json=json.dumps([c.model_dump() for c in verified_citations]),
+        refused=False,
+        context_relevance=triad["context_relevance"],
+        groundedness=triad["groundedness"],
+        answer_relevance=triad["answer_relevance"],
         latency_ms=latency_ms,
     )
     db.add(log_entry)
@@ -232,7 +263,7 @@ def ask_knowledge_agent(
         query_complexity=gate["query_complexity"],
         jev_noul_confidence=gate["noul_evidence_prob"],
         context_precision=retrieval_result["context_precision"],
-        avg_context_relevance=retrieval_result["avg_context_relevance"],
+        rag_triad=RagTriadMetrics(**triad),
         latency_ms=latency_ms,
         citations=verified_citations,
     )
