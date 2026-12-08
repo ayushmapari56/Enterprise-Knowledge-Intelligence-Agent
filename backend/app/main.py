@@ -2,14 +2,36 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect, text
 
 from app.agent.router import router as agent_router
+from app.analytics.router import router as analytics_router
 from app.auth.models import User
 from app.auth.router import router as auth_router
 from app.auth.security import hash_password
 from app.database import Base, SessionLocal, engine
 from app.ingestion.router import router as ingestion_router
 import app.models  # noqa: F401
+
+
+def ensure_query_log_columns():
+    """Safely add RAG Triad columns to an existing SQLite query_logs table without data loss."""
+    inspector = inspect(engine)
+    if "query_logs" not in inspector.get_table_names():
+        return
+
+    existing_cols = {col["name"] for col in inspector.get_columns("query_logs")}
+    migrations = {
+        "refused": "BOOLEAN NOT NULL DEFAULT 0",
+        "context_relevance": "FLOAT NOT NULL DEFAULT 0.0",
+        "groundedness": "FLOAT NOT NULL DEFAULT 0.0",
+        "answer_relevance": "FLOAT NOT NULL DEFAULT 0.0",
+    }
+
+    with engine.begin() as conn:
+        for col_name, col_def in migrations.items():
+            if col_name not in existing_cols:
+                conn.execute(text(f"ALTER TABLE query_logs ADD COLUMN {col_name} {col_def}"))
 
 
 def seed_default_users():
@@ -37,6 +59,7 @@ def seed_default_users():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    ensure_query_log_columns()
     seed_default_users()
     yield
 
@@ -44,7 +67,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Enterprise Knowledge Intelligence Agent API",
     description="RAG-powered SOP and technical documentation assistant with verifiable citations.",
-    version="0.7.0",
+    version="0.8.0",
     lifespan=lifespan,
 )
 
@@ -59,6 +82,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(ingestion_router)
 app.include_router(agent_router)
+app.include_router(analytics_router)
 
 
 @app.get("/health", tags=["System"])
