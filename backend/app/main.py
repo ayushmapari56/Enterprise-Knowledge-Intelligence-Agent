@@ -1,7 +1,8 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import inspect, text
 
 from app.agent.router import router as agent_router
@@ -67,7 +68,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Enterprise Knowledge Intelligence Agent API",
     description="RAG-powered SOP and technical documentation assistant with verifiable citations.",
-    version="0.8.0",
+    version="0.9.0",
     lifespan=lifespan,
 )
 
@@ -79,10 +80,29 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "An unexpected internal server error occurred."},
+    )
+
+
 app.include_router(auth_router)
 app.include_router(ingestion_router)
 app.include_router(agent_router)
 app.include_router(analytics_router)
+
+
+@app.get("/", tags=["System"])
+def root_info():
+    return {
+        "service": "Enterprise Knowledge Intelligence Agent API",
+        "version": "0.9.0",
+        "docs": "/docs",
+        "health": "/health",
+    }
 
 
 @app.get("/health", tags=["System"])
