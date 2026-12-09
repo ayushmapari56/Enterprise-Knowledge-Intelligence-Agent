@@ -12,3 +12,7 @@
 
 
 | 2026-12-07 | Module 4: Jev Gate & Grounded Synthesis | Built Jev 'System One' Choice/Noul evidence gate, strict citation-enforced Gemini prompts, verbatim snippet verification, and `POST /api/v1/query/ask`. | Gemini | Verified multi-doc synthesis across `incident_response_sop.md` and `api_architecture_guide.md` and confirmed automatic refusal on out-of-scope queries. |
+
+| 2026-12-09 | Backend Hardening & 9-Endpoint Verification | Added duplicate document conflict guard (`409`), 10 MB upload size limit, root discovery endpoint, global JSON exception handler, and automated 9-endpoint smoke test script (`verify_backend.py`). | Gemini | Executed `verify_backend.py` and verified all 9 REST APIs, RBAC `403` guards, Jev refusal calibration, and RAG Triad audit metrics. |
+
+| 2026-12-09 | Frontend Shell & JWT Authentication UI | Scaffolded React + Vite + Tailwind CSS frontend, built centralized Bearer API client, `AuthContext` session persistence, role-aware `Navbar`, and enterprise `LoginPage`. | Gemini | Verified Employee vs. Admin RBAC tab visibility and browser refresh session restoration against FastAPI `/auth/login` and `/auth/me`. |
