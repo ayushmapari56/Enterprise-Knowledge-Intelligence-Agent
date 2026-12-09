@@ -14,6 +14,8 @@ from app.models import Document
 
 router = APIRouter(prefix="/api/v1/documents", tags=["2. Document Ingestion"])
 
+MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
+
 
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
 async def upload_document(
@@ -28,11 +30,24 @@ async def upload_document(
             detail="Uploaded file must have a valid filename.",
         )
 
+    existing_doc = db.query(Document).filter(Document.filename == file.filename).first()
+    if existing_doc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Document '{file.filename}' already exists (ID {existing_doc.id}). Delete the existing version before re-uploading.",
+        )
+
     file_bytes = await file.read()
     if not file_bytes:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Uploaded file is empty.",
+        )
+
+    if len(file_bytes) > MAX_FILE_SIZE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="File exceeds the maximum allowed size of 10 MB.",
         )
 
     try:
