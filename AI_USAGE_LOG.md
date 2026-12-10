@@ -19,3 +19,7 @@
 
 
 | 2026-12-10 | Knowledge Base Admin Panel UI | Built `AdminDocumentsPanel.jsx` with KPI summary cards, `.pdf`/`.md` SOP upload form, department tagging, duplicate `409` error banners, searchable inventory table, and ChromaDB deletion controls. | Gemini | Tested Admin document upload, duplicate conflict alert, live chunk counter updates, and document deletion on `http://localhost:5173`. |
+
+
+
+| 2026-12-10 | Split-Screen Evidence Viewer & RAG Triad UI | Built `KnowledgeAssistant.jsx` (split-screen Q&A, inline citation badges, verbatim quote cards, Jev telemetry, live RAG Triad meters, and feedback buttons) and `AnalyticsAuditPanel.jsx`. | Gemini | Verified end-to-end grounded Q&A, Jev refusal display, feedback logging, and RAG Triad audit table on `http://localhost:5173`. |
