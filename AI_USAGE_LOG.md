@@ -16,3 +16,6 @@
 | 2026-12-09 | Backend Hardening & 9-Endpoint Verification | Added duplicate document conflict guard (`409`), 10 MB upload size limit, root discovery endpoint, global JSON exception handler, and automated 9-endpoint smoke test script (`verify_backend.py`). | Gemini | Executed `verify_backend.py` and verified all 9 REST APIs, RBAC `403` guards, Jev refusal calibration, and RAG Triad audit metrics. |
 
 | 2026-12-09 | Frontend Shell & JWT Authentication UI | Scaffolded React + Vite + Tailwind CSS frontend, built centralized Bearer API client, `AuthContext` session persistence, role-aware `Navbar`, and enterprise `LoginPage`. | Gemini | Verified Employee vs. Admin RBAC tab visibility and browser refresh session restoration against FastAPI `/auth/login` and `/auth/me`. |
+
+
+| 2026-12-10 | Knowledge Base Admin Panel UI | Built `AdminDocumentsPanel.jsx` with KPI summary cards, `.pdf`/`.md` SOP upload form, department tagging, duplicate `409` error banners, searchable inventory table, and ChromaDB deletion controls. | Gemini | Tested Admin document upload, duplicate conflict alert, live chunk counter updates, and document deletion on `http://localhost:5173`. |

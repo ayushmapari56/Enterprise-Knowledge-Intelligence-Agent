@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import LoginPage from "./components/LoginPage";
 import Navbar from "./components/Navbar";
+import AdminDocumentsPanel from "./components/AdminDocumentsPanel";
 
 function WorkspaceShell() {
   const { user, loading } = useAuth();
@@ -26,7 +27,7 @@ function WorkspaceShell() {
         {activeTab === "chat" && (
           <div className="bg-white rounded-xl border border-slate-200 p-8 shadow-sm">
             <h2 className="text-lg font-bold text-slate-900">
-              Split-Screen Knowledge Assistant & Evidence Viewer
+              Split-Screen Knowledge Assistant &amp; Evidence Viewer
             </h2>
             <p className="text-sm text-slate-600 mt-1">
               Authenticated as <span className="font-semibold">{user.email}</span> ({user.role}).
@@ -35,21 +36,12 @@ function WorkspaceShell() {
           </div>
         )}
 
-        {activeTab === "admin" && user.role === "admin" && (
-          <div className="bg-white rounded-xl border border-slate-200 p-8 shadow-sm">
-            <h2 className="text-lg font-bold text-slate-900">
-              Knowledge Base Document Management
-            </h2>
-            <p className="text-sm text-slate-600 mt-1">
-              Admin RBAC verified. Ready for Day 11 SOP upload and indexed document table.
-            </p>
-          </div>
-        )}
+        {activeTab === "admin" && user.role === "admin" && <AdminDocumentsPanel />}
 
         {activeTab === "analytics" && (
           <div className="bg-white rounded-xl border border-slate-200 p-8 shadow-sm">
             <h2 className="text-lg font-bold text-slate-900">
-              RAG Triad Evaluation & Query Audit Trail
+              RAG Triad Evaluation &amp; Query Audit Trail
             </h2>
             <p className="text-sm text-slate-600 mt-1">
               Ready for Day 12 live RAG Triad metrics and feedback inspection table.
