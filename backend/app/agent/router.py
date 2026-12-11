@@ -60,41 +60,63 @@ class AskResponse(BaseModel):
     citations: list[EvidenceCitation]
 
 
+def _build_extractive_synthesis(chunks: list[dict]) -> AgentSynthesisOutput:
+    """Deterministic cited synthesis used in offline CI or when Gemini returns 503/429."""
+    lines = []
+    fallback_citations = []
+    for idx, ch in enumerate(chunks[:2], start=1):
+        clean_lines = [ln.strip() for ln in ch["raw_text"].splitlines() if ln.strip()]
+        snippet = " ".join(clean_lines)[:320]
+        lines.append(f"{snippet} [{ch['filename']}, Page {ch['page_number']}]")
+        fallback_citations.append(
+            CitationSelection(chunk_index=idx, verbatim_quote=snippet)
+        )
+    return AgentSynthesisOutput(
+        insufficient_evidence=False,
+        answer=" ".join(lines),
+        citations=fallback_citations,
+    )
+
+
 def _synthesize_with_gemini(question: str, chunks: list[dict]) -> AgentSynthesisOutput:
-    """Call Gemini with structured JSON schema enforcement for grounded synthesis."""
+    """Call Gemini with structured JSON schema enforcement and resilient 503 retry/fallback."""
     api_key = settings.GEMINI_API_KEY.strip()
     if not api_key or api_key == "your-gemini-api-key-here":
-        lines = []
-        fallback_citations = []
-        for idx, ch in enumerate(chunks[:2], start=1):
-            snippet = ch["raw_text"].splitlines()[0][:220]
-            lines.append(f"{snippet} [{ch['filename']}, Page {ch['page_number']}]")
-            fallback_citations.append(
-                CitationSelection(chunk_index=idx, verbatim_quote=snippet)
-            )
-        return AgentSynthesisOutput(
-            insufficient_evidence=False,
-            answer=" ".join(lines),
-            citations=fallback_citations,
-        )
+        return _build_extractive_synthesis(chunks)
 
     client = genai.Client(api_key=api_key)
     user_prompt = build_rag_user_prompt(question, chunks)
 
-    response = client.models.generate_content(
-        model=settings.GEMINI_MODEL,
-        contents=user_prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_GROUNDING_PROMPT,
-            response_mime_type="application/json",
-            response_schema=AgentSynthesisOutput,
-            temperature=0.1,
-        ),
-    )
+    for attempt in range(3):
+        try:
+            response = client.models.generate_content(
+                model=settings.GEMINI_MODEL,
+                contents=user_prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_GROUNDING_PROMPT,
+                    response_mime_type="application/json",
+                    response_schema=AgentSynthesisOutput,
+                    temperature=0.1,
+                ),
+            )
+            if isinstance(response.parsed, AgentSynthesisOutput):
+                return response.parsed
+            if response.text:
+                return AgentSynthesisOutput.model_validate_json(response.text)
+            return _build_extractive_synthesis(chunks)
+        except Exception as exc:
+            err_upper = str(exc).upper()
+            is_transient = any(
+                code in err_upper for code in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED")
+            )
+            if is_transient and attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            if is_transient:
+                return _build_extractive_synthesis(chunks)
+            raise
 
-    if response.parsed is not None:
-        return response.parsed
-    return AgentSynthesisOutput.model_validate_json(response.text)
+    return _build_extractive_synthesis(chunks)
 
 
 def _log_and_return_refusal(
@@ -171,7 +193,7 @@ def ask_knowledge_agent(
             start_time=start_time,
         )
 
-    # 3. Grounded Synthesis via Gemini
+    # 3. Grounded Synthesis via Gemini (with 503 retry & extractive fallback)
     try:
         synthesis = _synthesize_with_gemini(question=question, chunks=chunks)
     except Exception as exc:
