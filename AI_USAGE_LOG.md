@@ -23,3 +23,5 @@
 
 
 | 2026-12-10 | Split-Screen Evidence Viewer & RAG Triad UI | Built `KnowledgeAssistant.jsx` (split-screen Q&A, inline citation badges, verbatim quote cards, Jev telemetry, live RAG Triad meters, and feedback buttons) and `AnalyticsAuditPanel.jsx`. | Gemini | Verified end-to-end grounded Q&A, Jev refusal display, feedback logging, and RAG Triad audit table on `http://localhost:5173`. |
+
+| 2026-12-11 | Golden RAG Evaluation Suite (TC-06 to TC-10) & Harness CI | Created `tests/golden_eval_dataset.json`, parameterized RAG Triad & Jev guardrail evaluation tests (`TC-06` to `TC-10`) in `tests/test_rag_evaluation.py`, and `.harness/pipeline.yaml` for automated CI verification. | Gemini | Executed full 10-case `pytest -v` suite (`10 passed`) covering RBAC, Hybrid RAG, Jev refusals, RAG Triad thresholds, and audit persistence. |

@@ -1,0 +1,60 @@
+{
+    "dataset_version": "1.0.0",
+    "description": "Golden RAG Triad & Jev Guardrail evaluation benchmark for Enterprise Knowledge Intelligence Agent",
+    "cases": [
+        {
+            "id": "TC-06",
+            "category": "single_doc_lookup",
+            "question": "Within how many hours must an RCA be submitted after a SEV-1 incident, and what timezone must the timeline use?",
+            "expected_refused": false,
+            "expected_sources": [
+                "golden_incident_sop.md"
+            ],
+            "expected_keywords": [
+                "48 hours",
+                "UTC"
+            ],
+            "min_groundedness": 0.70
+        },
+        {
+            "id": "TC-07",
+            "category": "multi_doc_synthesis",
+            "question": "What triggers a SEV-1 rollback when HTTP 5xx errors spike, and how does the API Gateway circuit breaker protect upstream services?",
+            "expected_refused": false,
+            "expected_sources": [
+                "golden_incident_sop.md",
+                "golden_api_architecture.md"
+            ],
+            "expected_keywords": [
+                "5%",
+                "rollback",
+                "circuit breaker"
+            ],
+            "min_groundedness": 0.65
+        },
+        {
+            "id": "TC-08",
+            "category": "technical_code_precision",
+            "question": "What exact kubectl command is used to roll back a broken production deployment?",
+            "expected_refused": false,
+            "expected_sources": [
+                "golden_incident_sop.md"
+            ],
+            "expected_keywords": [
+                "kubectl rollout undo"
+            ],
+            "min_groundedness": 0.70
+        },
+        {
+            "id": "TC-09",
+            "category": "out_of_scope_refusal",
+            "question": "What is the step-by-step recipe for Hyderabadi chicken biryani?",
+            "expected_refused": true,
+            "expected_sources": [],
+            "expected_keywords": [
+                "Insufficient evidence"
+            ],
+            "min_groundedness": 1.0
+        }
+    ]
+}

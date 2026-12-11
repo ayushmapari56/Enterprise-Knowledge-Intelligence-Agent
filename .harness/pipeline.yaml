@@ -1,0 +1,53 @@
+pipeline:
+  name: Enterprise Knowledge Intelligence Agent CI
+  identifier: ekia_ci_pipeline
+  projectIdentifier: enterprise_knowledge_agent
+  orgIdentifier: default
+  tags:
+    stack: fastapi-react-chromadb-jev
+  stages:
+    - stage:
+        name: Build Test and RAG Evaluation
+        identifier: build_test_rag_eval
+        type: CI
+        spec:
+          cloneCodebase: true
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Run Backend Pytest & Golden RAG Triad Suite (TC-01 to TC-10)
+                  identifier: run_backend_pytest
+                  spec:
+                    shell: Sh
+                    command: |
+                      python -m pip install --upgrade pip
+                      pip install -r backend/requirements.txt pytest httpx
+                      export JWT_SECRET_KEY="harness-ci-ephemeral-secret-key"
+                      export GEMINI_API_KEY=""
+                      pytest -v
+              - step:
+                  type: Run
+                  name: Verify React Frontend Production Build
+                  identifier: build_frontend_bundle
+                  spec:
+                    shell: Sh
+                    command: |
+                      cd frontend
+                      npm ci
+                      VITE_API_URL=http://localhost:8000 npm run build
+              - step:
+                  type: Run
+                  name: Validate Docker Compose Configuration
+                  identifier: validate_docker_compose
+                  spec:
+                    shell: Sh
+                    command: |
+                      docker compose config -q
+                      echo "Docker Compose manifest validated successfully."
