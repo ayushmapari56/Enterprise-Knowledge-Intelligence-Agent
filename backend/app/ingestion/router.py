@@ -1,3 +1,4 @@
+from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
@@ -15,6 +16,7 @@ from app.models import Document
 router = APIRouter(prefix="/api/v1/documents", tags=["2. Document Ingestion"])
 
 MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
+ALLOWED_EXTENSIONS = {".pdf", ".md"}
 
 
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
@@ -28,6 +30,13 @@ async def upload_document(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Uploaded file must have a valid filename.",
+        )
+
+    ext = Path(file.filename).suffix.lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported file type '{ext}'. Only .pdf and .md SOP files are accepted.",
         )
 
     existing_doc = db.query(Document).filter(Document.filename == file.filename).first()
