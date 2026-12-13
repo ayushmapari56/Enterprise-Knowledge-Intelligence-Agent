@@ -125,7 +125,7 @@ export default function AnalyticsAuditPanel() {
                                 type="button"
                                 onClick={() => setFilter(tab.id)}
                                 className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${filter === tab.id
-                                        ? "bg-indigo-600 text-white border-indigo-600"
+                                        ? "bg-[#3B404E] text-white border-[#3B404E]"
                                         : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
                                     }`}
                             >
