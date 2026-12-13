@@ -94,7 +94,7 @@ export default function LoginPage() {
                             <ShieldCheck className="w-5 h-5" />
                         </div>
                         <span className="text-lg font-bold text-slate-900 tracking-tight">
-                            Knowledge<span className="text-[#FF7324]">AI</span>
+                            Dat<span className="text-[#FF7324]">ora</span>
                         </span>
                     </div>
 

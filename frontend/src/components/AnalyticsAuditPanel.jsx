@@ -45,64 +45,108 @@ export default function AnalyticsAuditPanel() {
 
     return (
         <div className="space-y-6">
-            {/* Aggregate RAG Triad KPI Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-                    <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                        <span>Total Audited Queries</span>
-                        <BarChart3 className="w-4 h-4 text-indigo-600" />
+            {/* Visual RAG Triad & Outcome Breakdown (matching BullBird chart row) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-100 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] p-6">
+                    <div className="flex items-center justify-between mb-5">
+                        <div>
+                            <h2 className="text-base font-bold text-slate-900">
+                                RAG Triad Performance
+                            </h2>
+                            <p className="text-xs text-slate-400">
+                                Mean evaluation scores across {summary?.total_queries ?? 0} audited queries
+                            </p>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-orange-50 text-[#C25A22]">
+                            Avg {summary?.avg_latency_ms ?? 0} ms
+                        </span>
                     </div>
-                    <div className="text-2xl font-bold text-slate-900 mt-2">
-                        {summary?.total_queries ?? 0}
-                    </div>
-                    <div className="text-xs text-slate-500 mt-1">
-                        Avg Latency: {summary?.avg_latency_ms ?? 0} ms
+
+                    <div className="grid grid-cols-3 gap-6 items-end h-44 pt-4 px-2">
+                        {[
+                            {
+                                label: "Context Relevance",
+                                val: Math.round((summary?.avg_context_relevance ?? 0) * 100),
+                                color: "from-[#D96B2B] to-[#9A4216]",
+                            },
+                            {
+                                label: "Groundedness",
+                                val: Math.round((summary?.avg_groundedness ?? 0) * 100),
+                                color: "from-emerald-400 to-emerald-500",
+                            },
+                            {
+                                label: "Answer Relevance",
+                                val: Math.round((summary?.avg_answer_relevance ?? 0) * 100),
+                                color: "from-sky-400 to-sky-500",
+                            },
+                        ].map((bar) => (
+                            <div key={bar.label} className="flex flex-col items-center h-full justify-end">
+                                <span className="text-xs font-bold text-slate-800 mb-1.5">
+                                    {bar.val}%
+                                </span>
+                                <div className="w-12 sm:w-16 h-28 bg-slate-100 rounded-xl overflow-hidden flex items-end">
+                                    <div
+                                        className={`w-full bg-gradient-to-t ${bar.color} rounded-t-xl transition-all duration-700`}
+                                        style={{ height: `${Math.max(bar.val, 6)}%` }}
+                                    />
+                                </div>
+                                <span className="text-[11px] font-medium text-slate-500 mt-2 text-center">
+                                    {bar.label}
+                                </span>
+                            </div>
+                        ))}
                     </div>
                 </div>
 
-                <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-                    <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                        <span>Mean Groundedness</span>
-                        <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-100 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] p-6 flex flex-col justify-between">
+                    <div>
+                        <h2 className="text-base font-bold text-slate-900">
+                            Verification &amp; Feedback
+                        </h2>
+                        <p className="text-xs text-slate-400">
+                            Guardrail outcomes and human-in-the-loop ratings
+                        </p>
                     </div>
-                    <div className="text-2xl font-bold text-emerald-700 mt-2">
-                        {Math.round((summary?.avg_groundedness ?? 0) * 100)}%
-                    </div>
-                    <div className="text-xs text-slate-500 mt-1">
-                        Claim-to-SOP verification rate
-                    </div>
-                </div>
 
-                <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-                    <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                        <span>Context Relevance</span>
-                        <CheckCircle2 className="w-4 h-4 text-indigo-600" />
-                    </div>
-                    <div className="text-2xl font-bold text-slate-900 mt-2">
-                        {Math.round((summary?.avg_context_relevance ?? 0) * 100)}%
-                    </div>
-                    <div className="text-xs text-slate-500 mt-1">
-                        Answer Relevance: {Math.round((summary?.avg_answer_relevance ?? 0) * 100)}%
-                    </div>
-                </div>
-
-                <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-                    <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                        <span>Human Verification</span>
-                        <ThumbsUp className="w-4 h-4 text-amber-600" />
-                    </div>
-                    <div className="text-2xl font-bold text-slate-900 mt-2">
-                        {summary?.accurate_ratings ?? 0}{" "}
-                        <span className="text-xs font-normal text-slate-500">accurate</span>
-                    </div>
-                    <div className="text-xs text-rose-600 mt-1">
-                        {summary?.needs_review_ratings ?? 0} flagged for review
+                    <div className="grid grid-cols-2 gap-3 my-4">
+                        <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                            <div className="text-lg font-bold text-emerald-700">
+                                {history.filter((h) => !h.refused).length}
+                            </div>
+                            <div className="text-[11px] font-medium text-emerald-800">
+                                Cited Answers
+                            </div>
+                        </div>
+                        <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-100">
+                            <div className="text-lg font-bold text-amber-700">
+                                {history.filter((h) => h.refused).length}
+                            </div>
+                            <div className="text-[11px] font-medium text-amber-800">
+                                Jev Refusals
+                            </div>
+                        </div>
+                        <div className="p-3.5 rounded-xl bg-orange-50/70 border border-orange-100">
+                            <div className="text-lg font-bold text-[#C25A22]">
+                                {summary?.accurate_ratings ?? 0}
+                            </div>
+                            <div className="text-[11px] font-medium text-orange-900">
+                                Accurate Ratings
+                            </div>
+                        </div>
+                        <div className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-100">
+                            <div className="text-lg font-bold text-rose-600">
+                                {summary?.needs_review_ratings ?? 0}
+                            </div>
+                            <div className="text-[11px] font-medium text-rose-800">
+                                Needs Review
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
 
             {/* Audit Log Table */}
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)] overflow-hidden">
                 <div className="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <h2 className="text-base font-bold text-slate-900">
@@ -124,9 +168,9 @@ export default function AnalyticsAuditPanel() {
                                 key={tab.id}
                                 type="button"
                                 onClick={() => setFilter(tab.id)}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${filter === tab.id
-                                        ? "bg-[#3B404E] text-white border-[#3B404E]"
-                                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                                className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${filter === tab.id
+                                        ? "bg-[#C25A22] text-white border-[#C25A22]"
+                                        : "bg-white text-slate-600 border-slate-200 hover:bg-orange-50 hover:text-[#C25A22]"
                                     }`}
                             >
                                 {tab.label}
