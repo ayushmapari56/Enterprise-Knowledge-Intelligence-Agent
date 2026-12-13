@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { AlertCircle, Eye, EyeOff, ShieldCheck, User, Shield } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import loginHeroImg from "../assets/login-hero.png";
+import loginBgImg from "../assets/login-bg.avif";
 
 export default function LoginPage() {
     const { login } = useAuth();
@@ -33,8 +35,11 @@ export default function LoginPage() {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-[#EEF0F4] p-4 sm:p-6 lg:p-10">
-            <div className="w-full max-w-[960px] bg-white rounded-[28px] shadow-[0_24px_60px_-15px_rgba(15,23,42,0.12)] border border-white p-4 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
+        <div
+            className="min-h-screen flex items-center justify-center bg-[#EEF0F4] bg-cover bg-center p-4 sm:p-6 lg:p-10"
+            style={{ backgroundImage: `url(${loginBgImg})` }}
+        >
+            <div className="w-full max-w-[960px] bg-white/95 backdrop-blur-sm rounded-[28px] shadow-[0_24px_60px_-15px_rgba(15,23,42,0.18)] border border-white/80 p-4 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
                 {/* LEFT PANEL: Warm Orange Gradient Hero Card */}
                 <div className="md:col-span-6 relative overflow-hidden rounded-[22px] bg-gradient-to-br from-[#FF8433] via-[#FF6F1E] to-[#FF9B52] text-white p-8 sm:p-10 flex flex-col justify-between min-h-[420px] md:min-h-[540px]">
                     {/* Subtle decorative background glow */}
@@ -71,29 +76,13 @@ export default function LoginPage() {
                         </p>
                     </div>
 
-                    {/* Clean Vector Illustration at Bottom */}
-                    <div className="relative z-10 mt-8 flex items-end justify-center">
-                        <div className="w-full max-w-[310px] rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 p-4 shadow-lg">
-                            <div className="flex items-center justify-between mb-3">
-                                <div className="flex items-center gap-2">
-                                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-300" />
-                                    <span className="text-xs font-semibold tracking-wide text-white/95">
-                                        RAG Triad Verified
-                                    </span>
-                                </div>
-                                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/20">
-                                    98% Trust
-                                </span>
-                            </div>
-                            <div className="space-y-2">
-                                <div className="h-2.5 w-4/5 rounded-full bg-white/40" />
-                                <div className="h-2.5 w-3/5 rounded-full bg-white/25" />
-                            </div>
-                            <div className="mt-3 pt-2.5 border-t border-white/20 flex items-center justify-between text-[11px] text-white/90">
-                                <span>incident_response_sop.md</span>
-                                <span className="font-semibold">Page 3</span>
-                            </div>
-                        </div>
+                    {/* Hero Illustration at Bottom */}
+                    <div className="relative z-10 mt-4 flex items-end justify-center">
+                        <img
+                            src={loginHeroImg}
+                            alt="Enterprise RAG knowledge pipeline illustration"
+                            className="w-[108%] max-w-[430px] h-auto object-contain scale-105 drop-shadow-[0_14px_28px_rgba(0,0,0,0.22)] select-none"
+                        />
                     </div>
                 </div>
 
