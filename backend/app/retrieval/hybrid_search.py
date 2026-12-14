@@ -3,7 +3,7 @@ from rank_bm25 import BM25Okapi
 from app.ingestion.vector_store import get_all_indexed_chunks, get_chroma_collection
 
 RRF_K = 60
-RELEVANCE_THRESHOLD = 0.38
+RELEVANCE_THRESHOLD = 0.30
 
 STOPWORDS = {
     "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "does",
@@ -28,8 +28,10 @@ def _dense_vector_search(query: str, n_results: int) -> dict[str, dict]:
         include=["distances"],
     )
 
-    ids = results.get("ids", [[]])[0]
-    distances = results.get("distances", [[]])[0]
+    raw_ids = results.get("ids") or [[]]
+    raw_distances = results.get("distances") or [[]]
+    ids = raw_ids[0] if raw_ids else []
+    distances = raw_distances[0] if raw_distances else []
 
     dense_hits: dict[str, dict] = {}
     for rank, (chunk_id, dist) in enumerate(zip(ids, distances), start=1):
@@ -42,28 +44,40 @@ def _dense_vector_search(query: str, n_results: int) -> dict[str, dict]:
 
 
 def _bm25_keyword_search(query: str, chunks: list[dict]) -> dict[str, dict]:
-    """Run Okapi BM25 scoring with absolute saturation so weak matches never normalize to 1.0."""
+    """Run Okapi BM25 with small-corpus exact-term coverage protection."""
     tokenized_corpus = [tokenize_technical_text(c["text"]) for c in chunks]
     query_tokens = tokenize_technical_text(query)
 
     if not query_tokens or not any(tokenized_corpus):
         return {}
 
+    unique_query_tokens = set(query_tokens)
     bm25 = BM25Okapi(tokenized_corpus)
     raw_scores = bm25.get_scores(query_tokens)
 
     scored_items = []
-    for chunk, raw_score in zip(chunks, raw_scores):
+    for chunk, doc_tokens, raw_score in zip(chunks, tokenized_corpus, raw_scores):
         raw_val = float(raw_score)
-        # Asymptotic saturation: raw=2.5 -> 0.50, raw=5.0 -> 0.67, raw=10.0 -> 0.80
         calibrated_score = (raw_val / (raw_val + 2.5)) if raw_val > 0 else 0.0
+
+        # Protect exact keyword queries (e.g., "boarding point") when a single small PDF is uploaded
+        # and BM25's corpus-wide IDF collapses due to high term frequency across few chunks.
+        matched = len(unique_query_tokens & set(doc_tokens))
+        coverage = matched / len(unique_query_tokens)
+        if coverage >= 1.0:
+            calibrated_score = max(calibrated_score, 0.58)
+            raw_val = max(raw_val, 3.0)
+        elif coverage >= 0.5:
+            calibrated_score = max(calibrated_score, 0.36 * coverage)
+            raw_val = max(raw_val, 1.0)
+
         scored_items.append((chunk["chunk_id"], raw_val, calibrated_score))
 
-    scored_items.sort(key=lambda item: item[1], reverse=True)
+    scored_items.sort(key=lambda item: item[2], reverse=True)
 
     bm25_hits: dict[str, dict] = {}
     for rank, (chunk_id, raw_val, calibrated_score) in enumerate(scored_items, start=1):
-        if raw_val > 0.25:
+        if calibrated_score > 0.10:
             bm25_hits[chunk_id] = {
                 "rank": rank,
                 "bm25_raw": round(raw_val, 4),
@@ -133,14 +147,13 @@ def hybrid_search(
             rrf_raw += 1.0 / (RRF_K + b_info["rank"])
         rrf_norm = min(1.0, rrf_raw / max_possible_rrf)
 
-        # Consensus gate: reject chunks that lack both semantic similarity and strong keyword overlap
-        if vec_score < 0.25 and bm25_score < 0.35:
+        # Consensus gate calibrated for 384-dim hashed vectors + BM25
+        if vec_score < 0.14 and bm25_score < 0.30:
             relevance_score = round(max(vec_score, bm25_score) * 0.4, 4)
         else:
-            blended = (0.45 * vec_score) + (0.35 * bm25_score) + (0.20 * rrf_norm)
-            # Preserve strong semantic paraphrases even when exact wording differs
-            if vec_score >= 0.45:
-                blended = max(blended, vec_score * 0.85)
+            blended = (0.40 * vec_score) + (0.40 * bm25_score) + (0.20 * rrf_norm)
+            if vec_score >= 0.28:
+                blended = max(blended, vec_score * 0.95)
             relevance_score = round(min(1.0, blended), 4)
 
         reranked_pool.append(
